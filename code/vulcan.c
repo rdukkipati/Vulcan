@@ -7,15 +7,25 @@
 #include <fcntl.h> // open() and O_RDONLY
 #include <sys/stat.h> // struct stat and fstat()
 #include <unistd.h> // read() close()
-#include <stddef.h> // size_t
 #include <sys/types.h> // ssize_t
 
 #include "game.h"
 #include "vulcan.h"
 
+
+
+typedef union vertex_input_attribute_descriptions
+{
+    struct
+    {
+        VkVertexInputAttributeDescription Position;
+        VkVertexInputAttributeDescription Color;
+    };
+    VkVertexInputAttributeDescription E[2];
+} vertex_input_attribute_descriptions;
+
 int main(int argc, char *argv[])
 {
-    
     
     SDL_Event Event;
     
@@ -131,6 +141,31 @@ int main(int argc, char *argv[])
     VkComponentMapping Components;
     VkImageSubresourceRange SubresourceRange;
     VkImageViewCreateInfo ImageViewCreateInfo;
+    
+    //==============VERTEX BUFFER=====================
+    vertex Vertices[3];
+    VkVertexInputBindingDescription VertexInputBindingDescription;
+    vertex_input_attribute_descriptions VertexInputAttributeDescriptions;
+    VkBufferCreateInfo StagingVertexBufferCreateInfo;
+    VkBufferCreateInfo VertexBufferCreateInfo;
+    VkBuffer StagingVertexBuffer;
+    VkBuffer VertexBuffer;
+    VkMemoryRequirements StagingVertexBufferMemoryRequirements;
+    VkMemoryRequirements VertexBufferMemoryRequirements;
+    VkPhysicalDeviceMemoryProperties PhysicalDeviceMemoryProperties;
+    u32 StagingVertexBufferMemoryTypeIndex;
+    VkMemoryPropertyFlags StagingVertexBufferRequiredMemoryPropertyFlags;
+    u32 VertexBufferMemoryTypeIndex;
+    VkMemoryPropertyFlags VertexBufferRequiredMemoryPropertyFlags;
+    b32 StagingVertexBufferMemoryTypeIndexFound;
+    b32 VertexBufferMemoryTypeIndexFound;
+    VkMemoryAllocateInfo StagingVertexBufferMemoryAllocateInfo;
+    VkMemoryAllocateInfo VertexBufferMemoryAllocateInfo;
+    VkDeviceMemory StagingVertexBufferMemory;
+    VkDeviceMemory VertexBufferMemory;
+    void *StagingVertexData;
+    VkBufferCopy VertexBufferCopyRegion;
+    VkBufferMemoryBarrier VertexBufferBarrier;
     
     //==============GRAPHICS PIPELINE=================
     char *VertexShaderPath;
@@ -980,19 +1015,182 @@ int main(int argc, char *argv[])
     }
     
     
+    //========================================================================
+    //========================================================================
+    //=========================VERTEX BUFFER==================================
+    //========================================================================
+    //========================================================================
+    Vertices[0] = _Vertex(_Vec2(0.0f, -0.5f), _Vec3(1.0f, 0.0f, 0.0f));
+    Vertices[1] = _Vertex(_Vec2(0.5f, 0.5f), _Vec3(0.0f, 1.0f, 0.0f));
+    Vertices[2] = _Vertex(_Vec2(-0.5f, 0.5f), _Vec3(0.0f, 0.0f, 1.0f)); 
     
+    VertexInputBindingDescription = (VkVertexInputBindingDescription)
+    {
+        .binding = 0,
+        .stride = sizeof(vertex),
+        .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+    };
     
+    VertexInputAttributeDescriptions.Position = (VkVertexInputAttributeDescription)
+    {
+        .location = 0,
+        .binding = 0,
+        .format = VK_FORMAT_R32G32_SFLOAT,
+        .offset = offsetof(vertex, Position),
+    };
     
+    VertexInputAttributeDescriptions.Color = (VkVertexInputAttributeDescription)
+    {
+        .location = 1,
+        .binding = 0,
+        .format = VK_FORMAT_R32G32B32_SFLOAT,
+        .offset = offsetof(vertex, Color),
+    };
     
+    StagingVertexBufferCreateInfo = (VkBufferCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .size = sizeof(Vertices),
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = 0,
+        .pQueueFamilyIndices = NULL,
+    };
     
+    VertexBufferCreateInfo = (VkBufferCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .size = sizeof(Vertices),
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = 0,
+        .pQueueFamilyIndices = NULL,
+    };
     
+    Result = vkCreateBuffer(LogicalDevice, &StagingVertexBufferCreateInfo, NULL, &StagingVertexBuffer);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create staging vertex buffer: %d", Result);
+        return SDL_APP_FAILURE;
+    }
     
+    Result = vkCreateBuffer(LogicalDevice, &VertexBufferCreateInfo, NULL, &VertexBuffer);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create vertex buffer: %d", Result);
+        return SDL_APP_FAILURE;
+    }
     
+    vkGetBufferMemoryRequirements(LogicalDevice, StagingVertexBuffer, &StagingVertexBufferMemoryRequirements);
+    vkGetBufferMemoryRequirements(LogicalDevice, VertexBuffer, &VertexBufferMemoryRequirements);
     
+    vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, &PhysicalDeviceMemoryProperties);
     
+    StagingVertexBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    VertexBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     
+    StagingVertexBufferMemoryTypeIndexFound = false;
+    VertexBufferMemoryTypeIndexFound = false;
     
+    for(i = 0; i < PhysicalDeviceMemoryProperties.memoryTypeCount; ++i)
+    {
+        if(StagingVertexBufferMemoryRequirements.memoryTypeBits & (1 << i) && ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & StagingVertexBufferRequiredMemoryPropertyFlags) == StagingVertexBufferRequiredMemoryPropertyFlags))
+        {
+            StagingVertexBufferMemoryTypeIndex = i;
+            StagingVertexBufferMemoryTypeIndexFound = true;
+        }
+        
+        if(VertexBufferMemoryRequirements.memoryTypeBits & (1 << i) && ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & VertexBufferRequiredMemoryPropertyFlags) == VertexBufferRequiredMemoryPropertyFlags))
+        {
+            VertexBufferMemoryTypeIndex = i;
+            VertexBufferMemoryTypeIndexFound = true;
+        }
+        
+        if(StagingVertexBufferMemoryTypeIndexFound && VertexBufferMemoryTypeIndexFound)
+        {
+            break;
+        }
+    }
     
+    if(!StagingVertexBufferMemoryTypeIndexFound || !VertexBufferMemoryTypeIndexFound)
+    {
+        SDL_Log("Failed to find suitable memory type for vertex buffers");
+        return SDL_APP_FAILURE;
+    }
+    
+    StagingVertexBufferMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = NULL,
+        .allocationSize = StagingVertexBufferMemoryRequirements.size,
+        .memoryTypeIndex = StagingVertexBufferMemoryTypeIndex,
+    };
+    
+    VertexBufferMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = NULL,
+        .allocationSize = VertexBufferMemoryRequirements.size,
+        .memoryTypeIndex = VertexBufferMemoryTypeIndex,
+    };
+    
+    Result = vkAllocateMemory(LogicalDevice, &StagingVertexBufferMemoryAllocateInfo, NULL, &StagingVertexBufferMemory);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to allocate staging vertex buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    Result = vkAllocateMemory(LogicalDevice, &VertexBufferMemoryAllocateInfo, NULL, &VertexBufferMemory);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to allocate vertex buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    Result = vkBindBufferMemory(LogicalDevice, StagingVertexBuffer, StagingVertexBufferMemory, 0);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to bind staging vertex buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    Result = vkBindBufferMemory(LogicalDevice, VertexBuffer, VertexBufferMemory, 0);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to bind vertex buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    Result = vkMapMemory(LogicalDevice, StagingVertexBufferMemory, 0, sizeof(Vertices), 0, &StagingVertexData);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to map staging vertex buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    VertexBufferCopyRegion = (VkBufferCopy)
+    {
+        .srcOffset = 0,
+        .dstOffset = 0,
+        .size = sizeof(Vertices),
+    };
+    
+    VertexBufferBarrier = (VkBufferMemoryBarrier)
+    {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .pNext = NULL,
+        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = VertexBuffer,
+        .offset = 0,
+        .size = sizeof(Vertices),
+    };
     
     
     //========================================================================
@@ -1047,10 +1245,10 @@ int main(int argc, char *argv[])
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
         .pNext = NULL,
         .flags = 0,
-        .vertexBindingDescriptionCount = 0,
-        .pVertexBindingDescriptions = NULL,
-        .vertexAttributeDescriptionCount = 0,
-        .pVertexAttributeDescriptions = NULL,
+        .vertexBindingDescriptionCount = 1,
+        .pVertexBindingDescriptions = &VertexInputBindingDescription,
+        .vertexAttributeDescriptionCount = ArrayCount(VertexInputAttributeDescriptions.E),
+        .pVertexAttributeDescriptions = VertexInputAttributeDescriptions.E,
     };
     
     InputAssemblyStateCreateInfo = (VkPipelineInputAssemblyStateCreateInfo)
@@ -1459,7 +1657,6 @@ int main(int argc, char *argv[])
     StartTime = SDL_GetPerformanceCounter();
     
     
-    
     //==============GAME LOOP=========================
     while(true)
     {
@@ -1499,7 +1696,8 @@ int main(int argc, char *argv[])
         
         GameUpdateAndRender(&Eternal, &Memory, &Input, &GameState);
         
-        
+        //===============DATA COPY====================
+        memcpy(StagingVertexData, Vertices, sizeof(Vertices));
         
         //=============COMMAND RECORDING==============
         vkAcquireNextImageKHR(LogicalDevice, Swapchain, UINT64_MAX, RenderingWaitSemaphore, VK_NULL_HANDLE, &SwapchainImageIndex);
@@ -1511,6 +1709,9 @@ int main(int argc, char *argv[])
             SDL_Log("Failed to begin recording command buffer: %d", Result);
             return 1;
         }
+        
+        vkCmdCopyBuffer(CommandBuffer, StagingVertexBuffer, VertexBuffer, 1, &VertexBufferCopyRegion);
+        vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0, NULL, 1, &VertexBufferBarrier, 0, NULL);
         
         RenderPassBeginInfo = (VkRenderPassBeginInfo)
         {
@@ -1526,8 +1727,10 @@ int main(int argc, char *argv[])
         vkCmdBeginRenderPass(CommandBuffer, &RenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
         
         vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, GraphicsPipeline);
+        VkDeviceSize OFFSETS[] = {0};
+        vkCmdBindVertexBuffers(CommandBuffer, 0, 1, &VertexBuffer, OFFSETS);
         
-        vkCmdDraw(CommandBuffer, 3, 1, 0, 0);
+        vkCmdDraw(CommandBuffer, ArrayCount(Vertices), 1, 0, 0);
         
         vkCmdEndRenderPass(CommandBuffer);
         

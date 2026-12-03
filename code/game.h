@@ -24,7 +24,10 @@ typedef double   f64;
 #define PI32 3.14159265359f
 #define PI64 3.141592653589793238462643383279502884
 
-#include <string.h> // NOTE: for strcmp and memset
+#include <string.h> // strcmp & memset
+#include <stddef.h> // offsetof & size_t
+
+#include "math.h"
 
 // IMPORTANT: This assert is assuming I'm using clang debugging
 #if DEBUG
