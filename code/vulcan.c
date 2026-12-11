@@ -12,7 +12,67 @@
 #include "game.h"
 #include "vulcan.h"
 
+typedef struct UniformBufferObject
+{
+    mat4 Model;
+    mat4 View;
+    mat4 Projection;
+};
 
+VkDescriptorSetLayoutBinding DescriptorSetLayoutBinding = 
+{
+    .binding = 0,
+    .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+    .descriptorCount = 1,
+    .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+    .pImmutableSamplers = NULL,
+};
+
+VkDescriptorSetLayout DescriptorSetLayout;
+
+VkDescriptorSetLayoutCreateInfo DescriptorSetLayoutCreateInfo = 
+{
+    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+    .pNext = NULL,
+    .flags = 0,
+    .bindingCount = 1,
+    .pBindings = &DescriptorSetLayoutBinding,
+};
+
+Result = vkCreateDescriptorSetLayout(LogicalDevice, &DescriptorSetLayoutCreateInfo, NULL, &DescriptorSetLayout);
+if(Result != VK_SUCCESS)
+{
+    SDL_Log("Failed to create descriptor set layout: %d", Result);
+    return SDL_APP_FAILURE;
+}
+
+VkBuffer UniformBuffer;
+VkDeviceMemory UniformBufferMemory;
+void *UniformBufferMapped;
+
+UniformBufferCreateInfo = 
+{
+    .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+    .pNext = NULL,
+    .flags = 0,
+    .size = sizeof(UniformBufferObject),
+    .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+    .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    .queueFamilyIndexCount = 0,
+    .pQueueFamilyIndices = NULL,
+};
+
+Result = vkCreateBuffer(LogicalDevice, &UniformBufferCreateInfo, NULL, &UniformBuffer);
+if(Result != VK_SUCCESS)
+{
+    SDL_Log("Failed to create uniform buffer: %d", Result);
+    return SDL_APP_FAILURE;
+}
+
+VkMemoryRequirements UniformBufferMemoryRequirements;
+vkGetBufferMemoryRequirements(LogicalDevice, UniformBuffer, &UniformBufferMemoryRequirements);
+
+UniformBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
 typedef union vertex_input_attribute_descriptions
 {
@@ -29,15 +89,6 @@ int main(int argc, char *argv[])
     
     SDL_Event Event;
     
-    
-    
-    
-    game_input Input;
-    game_state GameState;
-    
-    
-    
-    
     u32 i;
     u32 j;
     u32 k;
@@ -50,6 +101,8 @@ int main(int argc, char *argv[])
     int Flag;
     arena Eternal;
     arena Transient;
+    game_input *GameInput;
+    game_state *GameState;
     
     //================SDL WINDOW======================
     SDL_Window *Window;
@@ -190,7 +243,7 @@ int main(int argc, char *argv[])
     VkCommandBuffer CommandBuffer;
     VkCommandBufferBeginInfo CommandBufferBeginInfo;
     
-    //==============BUFFER COPY======================= 
+    //==================BUFFERS======================= 
     VkBufferCreateInfo StagingVertexAndIndexBufferCreateInfo;
     VkBufferCreateInfo VertexAndIndexBufferCreateInfo;
     VkBuffer StagingVertexAndIndexBuffer;
@@ -208,7 +261,7 @@ int main(int argc, char *argv[])
     VkMemoryAllocateInfo VertexAndIndexBufferMemoryAllocateInfo;
     VkDeviceMemory StagingVertexAndIndexBufferMemory;
     VkDeviceMemory VertexAndIndexBufferMemory;
-    void *StagingVertexAndIndexData;
+    void *StagingVertexAndIndexBufferMapped;
     VkBufferCopy VertexAndIndexBufferCopyRegion;
     VkSubmitInfo SubmitInfo;
     VkDeviceSize VertexBufferOffset;
@@ -292,6 +345,9 @@ int main(int argc, char *argv[])
         .BaseAddress = Memory.TransientStorage,
         .RemainingSpace = Memory.TransientStorageSize,
     };
+    
+    GameState = PushStruct(&Eternal, game_state);
+    GameInput = PushStruct(&Eternal, game_input);
     
     
     
@@ -1217,8 +1273,8 @@ int main(int argc, char *argv[])
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .pNext = NULL,
         .flags = 0,
-        .setLayoutCount = 0,
-        .pSetLayouts = NULL,
+        .setLayoutCount = 1,
+        .pSetLayouts = &DescriptorSetLayout,
         .pushConstantRangeCount = 0,
         .pPushConstantRanges = NULL,
     };
@@ -1442,7 +1498,7 @@ int main(int argc, char *argv[])
     
     //========================================================================
     //========================================================================
-    //============================BUFFER COPY=================================
+    //============================BUFFERS=====================================
     //========================================================================
     //========================================================================
     StagingVertexAndIndexBufferCreateInfo = (VkBufferCreateInfo)
@@ -1509,15 +1565,21 @@ int main(int argc, char *argv[])
             VertexAndIndexBufferMemoryTypeIndexFound = true;
         }
         
-        if(StagingVertexAndIndexBufferMemoryTypeIndexFound && VertexAndIndexBufferMemoryTypeIndexFound)
+        if(UniformBufferMemoryRequirements.memoryTypeBits & (1 << i) && ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & UniformBufferRequiredMemoryPropertyFlags) == UniformBufferRequiredMemoryPropertyFlags))
+        {
+            UniformBufferMemoryTypeIndex = i;
+            UniformBufferMemoryTypeIndexFound = true;
+        }
+        
+        if(StagingVertexAndIndexBufferMemoryTypeIndexFound && VertexAndIndexBufferMemoryTypeIndexFound && UniformBufferMemoryTypeIndexFound)
         {
             break;
         }
     }
     
-    if(!StagingVertexAndIndexBufferMemoryTypeIndexFound || !VertexAndIndexBufferMemoryTypeIndexFound)
+    if(!StagingVertexAndIndexBufferMemoryTypeIndexFound || !VertexAndIndexBufferMemoryTypeIndexFound || !UniformBufferMemoryTypeIndexFound)
     {
-        SDL_Log("Failed to find suitable memory type for vertex buffers");
+        SDL_Log("Failed to find suitable memory types for buffers");
         return SDL_APP_FAILURE;
     }
     
@@ -1537,6 +1599,15 @@ int main(int argc, char *argv[])
         .memoryTypeIndex = VertexAndIndexBufferMemoryTypeIndex,
     };
     
+    UniformBufferMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = NULL,
+        .allocationSize = UniformBufferMemoryRequirements.size,
+        .memoryTypeIndex = UniformBufferMemoryTypeIndex,
+    };
+    
+    
     Result = vkAllocateMemory(LogicalDevice, &StagingVertexAndIndexBufferMemoryAllocateInfo, NULL, &StagingVertexAndIndexBufferMemory);
     if(Result != VK_SUCCESS)
     {
@@ -1548,6 +1619,13 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to allocate vertex buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    Result = vkAllocateMemory(LogicalDevice, &UniformBufferMemoryAllocateInfo, NULL, &UniformBufferMemory);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to allocate uniform buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
@@ -1564,15 +1642,24 @@ int main(int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
     
-    Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, StagingVertexAndIndexBufferMemoryRequirements.size, 0, &StagingVertexAndIndexData);
+    Result = vkBindBufferMemory(LogicalDevice, UniformBuffer, UniformBufferMemory, 0);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to bind uniform buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    vkMapMemory(LogicalDevice, UniformBufferMemory, 0, sizeof(UniformBufferObject), 0, &UniformBufferMapped);
+    
+    Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, StagingVertexAndIndexBufferMemoryRequirements.size, 0, &StagingVertexAndIndexBufferMapped);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to map staging vertex buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    memcpy(StagingVertexAndIndexData, Vertices, sizeof(Vertices));
-    memcpy((void *)((u8 *)StagingVertexAndIndexData + sizeof(Vertices)), Indices, sizeof(Indices));
+    memcpy(StagingVertexAndIndexBufferMapped, Vertices, sizeof(Vertices));
+    memcpy((void *)((u8 *)StagingVertexAndIndexBufferMapped + sizeof(Vertices)), Indices, sizeof(Indices));
     
     vkUnmapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory);
     
@@ -1731,7 +1818,7 @@ int main(int argc, char *argv[])
             return 1;
         }
         
-        GameUpdateAndRender(&Eternal, &Memory, &Input, &GameState);
+        GameUpdateAndRender(&Eternal, &Memory, Input, GameState);
         
         
         //=============COMMAND RECORDING==============
@@ -1791,7 +1878,7 @@ int main(int argc, char *argv[])
         Result = vkQueueSubmit(GraphicsQueue, 1, &SubmitInfo, FrameInFlightFence);
         if(Result != VK_SUCCESS)
         {
-            SDL_Log("Failed to submit draw command buffer : %d", Result);
+            SDL_Log("Failed to submit draw command buffer: %d", Result);
             return SDL_APP_FAILURE;
         }
         
@@ -1869,7 +1956,6 @@ int main(int argc, char *argv[])
     
     
 }
-
 
 
 
