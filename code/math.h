@@ -278,6 +278,14 @@ typedef struct quaternion
 } quaternion;
 
 internal quaternion
+_Identity_quaternion(void)
+{
+    quaternion Result = { 0, 0, 0, 1 };
+    
+    return Result;
+}
+
+internal quaternion
 _Quaternion(f32 Radians, vec3 UnitAxis)
 {
     quaternion Result;
@@ -288,6 +296,25 @@ _Quaternion(f32 Radians, vec3 UnitAxis)
     Result.x                = UnitAxis.x * SinHalfTheta;
     Result.y                = UnitAxis.y * SinHalfTheta;
     Result.z                = UnitAxis.z * SinHalfTheta;
+    
+    return Result;
+}
+
+
+// NOTE: mathematically, normalized quaternions multiplied together produce normalized quaternions. However floating point error can mess with this, so we'll normalize our quaternion once per frame right before creating our rotation matrix
+internal quaternion
+Normalize_quaternion(quaternion q)
+{
+    f32 Magnitude = Sqrt_f32(q.x*q.x + q.y*q.y +
+                             q.z*q.z + q.w*q.w);
+    
+    quaternion Result =
+    {
+        q.x / Magnitude,
+        q.y / Magnitude,
+        q.z / Magnitude,
+        q.w / Magnitude
+    };
     
     return Result;
 }
@@ -333,7 +360,99 @@ Rotate(quaternion q, vec3 v)
     return _Vec3(Result.x, Result.y, Result.z);
 }
 
+//========================================================================
+//========================================================================
+//======================TRANSFORMATION MATRICES===========================
+//========================================================================
+//========================================================================
+internal mat4
+_Rotation(quaternion Quaternion)
+{
+    f32 x = Quaternion.x;
+    f32 y = Quaternion.y;
+    f32 z = Quaternion.z;
+    f32 w = Quaternion.w;
+    
+    f32 xx = x*x;
+    f32 yy = y*y;
+    f32 zz = z*z;
+    
+    f32 xy = x*y;
+    f32 xz = x*z;
+    f32 yz = y*z;
+    
+    f32 wx = w*x;
+    f32 wy = w*y;
+    f32 wz = w*z;
+    
+    mat4 Result =
+    {
+        _Vec4(1.0f - 2.0f*(yy + zz),
+              2.0f*(xy + wz),
+              2.0f*(xz - wy), 
+              0.0f),
+        
+        _Vec4(2.0f*(xy - wz),
+              1.0f - 2.0f*(xx + zz),
+              2.0f*(yz + wx), 
+              0.0f),
+        
+        _Vec4(2.0f*(xz + wy),
+              2.0f*(yz - wx),
+              1.0f - 2.0f*(xx + yy), 
+              0.0f),
+        
+        _Vec4(0.0f, 0.0f, 0.0f, 1.0f)
+    };
+    
+    return Result;
+    
+    
+    
+}
 
+internal mat4
+_View(vec3 CameraPosition, vec3 TargetPosition)
+{
+    vec3 Forward = Normalize_vec3(Minus_vec3(TargetPosition, CameraPosition));
+    vec3 WorldUp = _Vec3(0.0f, 1.0f, 0.0f);
+    vec3 Right = Normalize_vec3(Cross_vec3(Forward, WorldUp));
+    vec3 Up = Normalize_vec3(Cross_vec3(Forward, Right));
+    
+    mat4 Result = 
+    {
+        _Vec4(Right.x, Up.x, Forward.x, 0.0f),
+        _Vec4(Right.y, Up.y, Forward.y, 0.0f),
+        _Vec4(Right.z, Up.z, Forward.z, 0.0f),
+        _Vec4(-Inner_vec3(Right, CameraPosition),
+              -Inner_vec3(Up, CameraPosition),
+              -Inner_vec3(Forward, CameraPosition), 1.0f)
+    };
+    
+    return Result;
+    
+    
+}
+
+internal mat4
+_Projection(void)
+{
+#define FAR 20.0f
+#define NEAR 0.2f
+    
+    mat4 Result = 
+    {
+        _Vec4(1080.0f / 1920.0f, 0.0f, 0.0f, 0.0f),
+        _Vec4(0.0f, -1.0f, 0.0f, 0.0f),
+        _Vec4(0.0f, 0.0f, FAR / (FAR - NEAR), 1.0f),
+        _Vec4(0.0f, 0.0f, -(FAR * NEAR) / (FAR - NEAR), 0.0f),
+    };
+    
+    return Result;
+    
+#undef FAR
+#undef NEAR
+}
 
 
 

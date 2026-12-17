@@ -27,14 +27,16 @@ typedef double   f64;
 #include <string.h> // strcmp & memset
 #include <stddef.h> // offsetof & size_t
 
-#include "math.h"
-
 // IMPORTANT: This assert is assuming I'm using clang debugging
 #if DEBUG
 #define Assert(Expression) if(!(Expression)) { __builtin_trap(); }
 #else
 #define Assert(Expression)
 #endif
+
+#include "math.h"
+
+
 
 #define Kilobytes(Value)  ((u64)(Value) * 1024)
 #define Megabytes(Value)  (Kilobytes(Value) * 1024)
@@ -78,7 +80,7 @@ typedef struct game_controller_input
 
 typedef struct game_input
 {
-    f32                   dtForFrame;
+    f32                   TargetSecondsPerFrame;
     
     game_controller_input Controllers[5];
 } game_input;
@@ -114,12 +116,18 @@ PushArena(arena *Arena, u64 Size)
 #define ZeroStruct(Struct) memset(&(Struct), 0, sizeof(Struct))
 #define ZeroArray(Array, Count) memset((Array), 0, sizeof(*(Array)) * (Count))
 
+typedef struct transforms
+{
+    mat4 Rotation;
+    mat4 View;
+    mat4 Projection;
+} transforms;
+
 typedef struct game_state
 {
     b32 IsInitialized;
-    mat4 Model;
-    mat4 View;
-    mat4 Projection;
+    quaternion Quaternion;
+    transforms Transforms;
 } game_state;
 
 

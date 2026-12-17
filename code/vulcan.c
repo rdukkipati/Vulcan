@@ -12,67 +12,6 @@
 #include "game.h"
 #include "vulcan.h"
 
-typedef struct UniformBufferObject
-{
-    mat4 Model;
-    mat4 View;
-    mat4 Projection;
-};
-
-VkDescriptorSetLayoutBinding DescriptorSetLayoutBinding = 
-{
-    .binding = 0,
-    .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-    .descriptorCount = 1,
-    .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
-    .pImmutableSamplers = NULL,
-};
-
-VkDescriptorSetLayout DescriptorSetLayout;
-
-VkDescriptorSetLayoutCreateInfo DescriptorSetLayoutCreateInfo = 
-{
-    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-    .pNext = NULL,
-    .flags = 0,
-    .bindingCount = 1,
-    .pBindings = &DescriptorSetLayoutBinding,
-};
-
-Result = vkCreateDescriptorSetLayout(LogicalDevice, &DescriptorSetLayoutCreateInfo, NULL, &DescriptorSetLayout);
-if(Result != VK_SUCCESS)
-{
-    SDL_Log("Failed to create descriptor set layout: %d", Result);
-    return SDL_APP_FAILURE;
-}
-
-VkBuffer UniformBuffer;
-VkDeviceMemory UniformBufferMemory;
-void *UniformBufferMapped;
-
-UniformBufferCreateInfo = 
-{
-    .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-    .pNext = NULL,
-    .flags = 0,
-    .size = sizeof(UniformBufferObject),
-    .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-    .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-    .queueFamilyIndexCount = 0,
-    .pQueueFamilyIndices = NULL,
-};
-
-Result = vkCreateBuffer(LogicalDevice, &UniformBufferCreateInfo, NULL, &UniformBuffer);
-if(Result != VK_SUCCESS)
-{
-    SDL_Log("Failed to create uniform buffer: %d", Result);
-    return SDL_APP_FAILURE;
-}
-
-VkMemoryRequirements UniformBufferMemoryRequirements;
-vkGetBufferMemoryRequirements(LogicalDevice, UniformBuffer, &UniformBufferMemoryRequirements);
-
-UniformBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
 typedef union vertex_input_attribute_descriptions
 {
@@ -200,6 +139,9 @@ int main(int argc, char *argv[])
     u16 Indices[6];
     VkVertexInputBindingDescription VertexInputBindingDescription;
     vertex_input_attribute_descriptions VertexInputAttributeDescriptions;
+    VkDescriptorSetLayoutBinding DescriptorSetLayoutBinding;
+    VkDescriptorSetLayoutCreateInfo DescriptorSetLayoutCreateInfo;
+    VkDescriptorSetLayout DescriptorSetLayout;
     
     //==============GRAPHICS PIPELINE=================
     char *VertexShaderPath;
@@ -246,25 +188,44 @@ int main(int argc, char *argv[])
     //==================BUFFERS======================= 
     VkBufferCreateInfo StagingVertexAndIndexBufferCreateInfo;
     VkBufferCreateInfo VertexAndIndexBufferCreateInfo;
+    VkBufferCreateInfo UniformBufferCreateInfo;
     VkBuffer StagingVertexAndIndexBuffer;
     VkBuffer VertexAndIndexBuffer;
+    VkBuffer UniformBuffer;
     VkMemoryRequirements StagingVertexAndIndexBufferMemoryRequirements;
     VkMemoryRequirements VertexAndIndexBufferMemoryRequirements;
+    VkMemoryRequirements UniformBufferMemoryRequirements;
     VkPhysicalDeviceMemoryProperties PhysicalDeviceMemoryProperties;
-    u32 StagingVertexAndIndexBufferMemoryTypeIndex;
     VkMemoryPropertyFlags StagingVertexAndIndexBufferRequiredMemoryPropertyFlags;
-    u32 VertexAndIndexBufferMemoryTypeIndex;
     VkMemoryPropertyFlags VertexAndIndexBufferRequiredMemoryPropertyFlags;
+    VkMemoryPropertyFlags UniformBufferRequiredMemoryPropertyFlags;
     b32 StagingVertexAndIndexBufferMemoryTypeIndexFound;
     b32 VertexAndIndexBufferMemoryTypeIndexFound;
+    b32 UniformBufferMemoryTypeIndexFound;
+    u32 StagingVertexAndIndexBufferMemoryTypeIndex;
+    u32 VertexAndIndexBufferMemoryTypeIndex;
+    u32 UniformBufferMemoryTypeIndex;
     VkMemoryAllocateInfo StagingVertexAndIndexBufferMemoryAllocateInfo;
     VkMemoryAllocateInfo VertexAndIndexBufferMemoryAllocateInfo;
+    VkMemoryAllocateInfo UniformBufferMemoryAllocateInfo;
     VkDeviceMemory StagingVertexAndIndexBufferMemory;
     VkDeviceMemory VertexAndIndexBufferMemory;
+    VkDeviceMemory UniformBufferMemory;
+    void *UniformBufferMapped;
     void *StagingVertexAndIndexBufferMapped;
     VkBufferCopy VertexAndIndexBufferCopyRegion;
     VkSubmitInfo SubmitInfo;
     VkDeviceSize VertexBufferOffset;
+    
+    //===============DESCRIPTOR SET===================
+    VkDescriptorPoolSize DescriptorPoolSize;
+    VkDescriptorPoolCreateInfo DescriptorPoolCreateInfo;
+    VkDescriptorPool DescriptorPool;
+    VkDescriptorSetAllocateInfo DescriptorSetAllocateInfo;
+    VkDescriptorSet DescriptorSet;
+    VkDescriptorBufferInfo DescriptorBufferInfo;
+    VkWriteDescriptorSet WriteDescriptorSet;
+    
     
     //===============SYNCHRONIZATION==================
     VkSemaphoreCreateInfo SemaphoreCreateInfo;
@@ -1116,6 +1077,31 @@ int main(int argc, char *argv[])
         .offset = offsetof(vertex, Color),
     };
     
+    DescriptorSetLayoutBinding = (VkDescriptorSetLayoutBinding)
+    {
+        .binding = 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+        .pImmutableSamplers = NULL,
+    };
+    
+    DescriptorSetLayoutCreateInfo = (VkDescriptorSetLayoutCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .bindingCount = 1,
+        .pBindings = &DescriptorSetLayoutBinding,
+    };
+    
+    Result = vkCreateDescriptorSetLayout(LogicalDevice, &DescriptorSetLayoutCreateInfo, NULL, &DescriptorSetLayout);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create descriptor set layout: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
     
     
     //========================================================================
@@ -1501,6 +1487,21 @@ int main(int argc, char *argv[])
     //============================BUFFERS=====================================
     //========================================================================
     //========================================================================
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     StagingVertexAndIndexBufferCreateInfo = (VkBufferCreateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -1526,6 +1527,18 @@ int main(int argc, char *argv[])
         .pQueueFamilyIndices = NULL,
     };
     
+    UniformBufferCreateInfo = (VkBufferCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .size = sizeof(transforms),
+        .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = 0,
+        .pQueueFamilyIndices = NULL,
+    };
+    
     Result = vkCreateBuffer(LogicalDevice, &StagingVertexAndIndexBufferCreateInfo, NULL, &StagingVertexAndIndexBuffer);
     if(Result != VK_SUCCESS)
     {
@@ -1540,16 +1553,26 @@ int main(int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
     
+    Result = vkCreateBuffer(LogicalDevice, &UniformBufferCreateInfo, NULL, &UniformBuffer);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create uniform buffer: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
     vkGetBufferMemoryRequirements(LogicalDevice, StagingVertexAndIndexBuffer, &StagingVertexAndIndexBufferMemoryRequirements);
     vkGetBufferMemoryRequirements(LogicalDevice, VertexAndIndexBuffer, &VertexAndIndexBufferMemoryRequirements);
+    vkGetBufferMemoryRequirements(LogicalDevice, UniformBuffer, &UniformBufferMemoryRequirements);
     
     vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, &PhysicalDeviceMemoryProperties);
     
     StagingVertexAndIndexBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     VertexAndIndexBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    UniformBufferRequiredMemoryPropertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     
     StagingVertexAndIndexBufferMemoryTypeIndexFound = false;
     VertexAndIndexBufferMemoryTypeIndexFound = false;
+    UniformBufferMemoryTypeIndexFound = false;
     
     for(i = 0; i < PhysicalDeviceMemoryProperties.memoryTypeCount; ++i)
     {
@@ -1607,7 +1630,7 @@ int main(int argc, char *argv[])
         .memoryTypeIndex = UniformBufferMemoryTypeIndex,
     };
     
-    
+    //===============ALLOCATIONS==================
     Result = vkAllocateMemory(LogicalDevice, &StagingVertexAndIndexBufferMemoryAllocateInfo, NULL, &StagingVertexAndIndexBufferMemory);
     if(Result != VK_SUCCESS)
     {
@@ -1629,12 +1652,14 @@ int main(int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
     
+    //===============BIND MEMORY==================
     Result = vkBindBufferMemory(LogicalDevice, StagingVertexAndIndexBuffer, StagingVertexAndIndexBufferMemory, 0);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to bind staging vertex buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
+    
     Result = vkBindBufferMemory(LogicalDevice, VertexAndIndexBuffer, VertexAndIndexBufferMemory, 0);
     if(Result != VK_SUCCESS)
     {
@@ -1649,9 +1674,14 @@ int main(int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
     
-    vkMapMemory(LogicalDevice, UniformBufferMemory, 0, sizeof(UniformBufferObject), 0, &UniformBufferMapped);
+    Result = vkMapMemory(LogicalDevice, UniformBufferMemory, 0, sizeof(transforms), 0, &UniformBufferMapped);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to map uniform buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
     
-    Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, StagingVertexAndIndexBufferMemoryRequirements.size, 0, &StagingVertexAndIndexBufferMapped);
+    Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, sizeof(Vertices) + sizeof(Indices), 0, &StagingVertexAndIndexBufferMapped);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to map staging vertex buffer memory: %d", Result);
@@ -1694,6 +1724,80 @@ int main(int argc, char *argv[])
     vkFreeMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, NULL);
     
     VertexBufferOffset = 0;
+    
+    //========================================================================
+    //========================================================================
+    //=========================DESCRIPTOR SET=================================
+    //========================================================================
+    //========================================================================
+    DescriptorPoolSize = (VkDescriptorPoolSize)
+    {
+        .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .descriptorCount = 1,
+    };
+    
+    DescriptorPoolCreateInfo = (VkDescriptorPoolCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .maxSets = 1,
+        .poolSizeCount = 1,
+        .pPoolSizes = &DescriptorPoolSize,
+    };
+    
+    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo, NULL, &DescriptorPool);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create descriptor pool: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    DescriptorSetAllocateInfo = (VkDescriptorSetAllocateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .pNext = NULL,
+        .descriptorPool = DescriptorPool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &DescriptorSetLayout,
+    };
+    
+    Result = vkAllocateDescriptorSets(LogicalDevice, &DescriptorSetAllocateInfo, &DescriptorSet);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to allocate descriptor sets: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    DescriptorBufferInfo = (VkDescriptorBufferInfo)
+    {
+        .buffer = UniformBuffer,
+        .offset = 0,
+        .range = sizeof(transforms),
+    };
+    
+    WriteDescriptorSet = (VkWriteDescriptorSet)
+    {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = NULL,
+        .dstSet = DescriptorSet,
+        .dstBinding = 0,
+        .dstArrayElement = 0,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .pImageInfo = NULL,
+        .pBufferInfo = &DescriptorBufferInfo,
+        .pTexelBufferView = NULL,
+    };
+    
+    vkUpdateDescriptorSets(LogicalDevice, 1, &WriteDescriptorSet, 0, NULL);
+    
+    
+    
+    
+    
+    
+    
     
     //========================================================================
     //========================================================================
@@ -1777,6 +1881,7 @@ int main(int argc, char *argv[])
     LastGameDLLWrite = SDL_GetLastWriteTime(GameDLLPath);
     
     TargetSecondsPerFrame = 1.0 / 30.0;
+    GameInput->TargetSecondsPerFrame = (f32)TargetSecondsPerFrame;
     
     StartTime = SDL_GetPerformanceCounter();
     
@@ -1818,7 +1923,9 @@ int main(int argc, char *argv[])
             return 1;
         }
         
-        GameUpdateAndRender(&Eternal, &Memory, Input, GameState);
+        GameUpdateAndRender(&Eternal, &Memory, GameInput, GameState);
+        
+        memcpy(UniformBufferMapped, &GameState->Transforms, sizeof(transforms));
         
         
         //=============COMMAND RECORDING==============
@@ -1849,6 +1956,7 @@ int main(int argc, char *argv[])
         
         vkCmdBindVertexBuffers(CommandBuffer, 0, 1, &VertexAndIndexBuffer, &VertexBufferOffset);
         vkCmdBindIndexBuffer(CommandBuffer, VertexAndIndexBuffer, sizeof(Vertices), VK_INDEX_TYPE_UINT16);
+        vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 0, 1, &DescriptorSet, 0, NULL);
         
         vkCmdDrawIndexed(CommandBuffer, ArrayCount(Indices), 1, 0, 0, 0);
         
