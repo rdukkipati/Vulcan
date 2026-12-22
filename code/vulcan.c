@@ -989,7 +989,7 @@ int main(int argc, char *argv[])
     SwapchainImageCount = 0;
     vkGetSwapchainImagesKHR(LogicalDevice, Swapchain, &SwapchainImageCount, NULL);
     Assert(SwapchainImageCount == 2);
-    SwapchainImages = PushArray(&Transient, VkImage, SwapchainImageCount);
+    SwapchainImages = PushArray(&Eternal, VkImage, SwapchainImageCount);
     vkGetSwapchainImagesKHR(LogicalDevice, Swapchain, &SwapchainImageCount, SwapchainImages);
     
     SwapchainImageViews = PushArray(&Eternal, VkImageView, SwapchainImageCount);
@@ -1103,12 +1103,13 @@ int main(int argc, char *argv[])
     }
     
     
-    
     //========================================================================
     //========================================================================
+    //===========================RENDER=======================================
     //======================GRAPHICS PIPELINE=================================
     //========================================================================
     //========================================================================
+    
     SDL_asprintf(&VertexShaderPath, "%svert.spv", SDL_GetBasePath());
     SDL_asprintf(&FragmentShaderPath, "%sfrag.spv", SDL_GetBasePath());
     
@@ -1373,6 +1374,302 @@ int main(int argc, char *argv[])
     vkDestroyShaderModule(LogicalDevice, FragmentShaderModule, NULL);
     
     
+    //========================================================================
+    //========================================================================
+    //===========================SAMPLE=======================================
+    //======================GRAPHICS PIPELINE=================================
+    //========================================================================
+    //========================================================================
+    
+    //==================SAMPLE========================
+    //=============GRAPHICS PIPELINE==================
+    VkDynamicState DynamicStates[2];
+    VkPipelineDynamicStateCreateInfo PipelineDynamicStateCreateInfo;
+    VkDescriptorSetLayout DescriptorSetLayout_Sample;
+    VkPipelineLayout PipelineLayout_Sample;
+    
+    
+    
+    
+    SDL_asprintf(&VertexShaderPath, "%ssample_vert.spv", SDL_GetBasePath());
+    SDL_asprintf(&FragmentShaderPath, "%ssample_frag.spv", SDL_GetBasePath());
+    
+    VertexShaderModule = LoadShaderModule(VertexShaderPath, &Transient, LogicalDevice);
+    FragmentShaderModule = LoadShaderModule(FragmentShaderPath, &Transient, LogicalDevice);
+    
+    SDL_free(VertexShaderPath);
+    SDL_free(FragmentShaderPath);
+    
+    if(VertexShaderModule == VK_NULL_HANDLE || FragmentShaderModule == VK_NULL_HANDLE)
+    {
+        SDL_Log("Failed to create SAMPLE shader module");
+        return SDL_APP_FAILURE;
+    }
+    
+    VertexShaderStageCreateInfo = (VkPipelineShaderStageCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .stage = VK_SHADER_STAGE_VERTEX_BIT,
+        .module = VertexShaderModule,
+        .pName = "main",
+        .pSpecializationInfo = NULL,
+        
+    };
+    
+    FragmentShaderStageCreateInfo = (VkPipelineShaderStageCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+        .module = FragmentShaderModule,
+        .pName = "main",
+        .pSpecializationInfo = NULL,
+        
+    };
+    
+    ShaderStages[0] = VertexShaderStageCreateInfo;
+    ShaderStages[1] = FragmentShaderStageCreateInfo; 
+    
+    VertexInputCreateInfo = (VkPipelineVertexInputStateCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .vertexBindingDescriptionCount = 0,
+        .pVertexBindingDescriptions = NULL,
+        .vertexAttributeDescriptionCount = 0,
+        .pVertexAttributeDescriptions = NULL,
+    };
+    
+    InputAssemblyStateCreateInfo = (VkPipelineInputAssemblyStateCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        .primitiveRestartEnable = VK_FALSE,
+    };
+    
+    ViewportStateCreateInfo = (VkPipelineViewportStateCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .viewportCount = 1,
+        .pViewports = NULL,
+        .scissorCount = 1,
+        .pScissors = NULL,
+    };
+    
+    RasterizationStateCreateInfo = (VkPipelineRasterizationStateCreateInfo)
+    { 
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .depthClampEnable = VK_FALSE,
+        .rasterizerDiscardEnable = VK_FALSE,
+        .polygonMode = VK_POLYGON_MODE_FILL,
+        .cullMode = VK_CULL_MODE_BACK_BIT,
+        .frontFace = VK_FRONT_FACE_CLOCKWISE,
+        .depthBiasEnable = VK_FALSE,
+        .depthBiasConstantFactor = 0.0f,
+        .depthBiasClamp = 0.0f,
+        .depthBiasSlopeFactor = 0.0f,
+        .lineWidth = 1.0f,
+        
+    };
+    
+    MultisampleStateCreateInfo = (VkPipelineMultisampleStateCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+        .sampleShadingEnable = VK_FALSE,
+        .minSampleShading = 1.0f,
+        .pSampleMask = NULL,
+        .alphaToCoverageEnable = VK_FALSE,
+        .alphaToOneEnable = VK_FALSE,
+    };
+    
+    ColorBlendAttachmentState = (VkPipelineColorBlendAttachmentState)
+    {
+        .blendEnable = VK_FALSE,
+        .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+        .dstColorBlendFactor = VK_BLEND_FACTOR_ZERO,
+        .colorBlendOp = VK_BLEND_OP_ADD,
+        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+        .alphaBlendOp = VK_BLEND_OP_ADD,
+        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+    };
+    
+    ColorBlendStateCreateInfo = (VkPipelineColorBlendStateCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .logicOpEnable = VK_FALSE,
+        .logicOp = VK_LOGIC_OP_COPY,
+        .attachmentCount = 1,
+        .pAttachments = &ColorBlendAttachmentState,
+        .blendConstants = { 0.0f, 0.0f, 0.0f, 0.0f },
+    };
+    
+    DynamicStates[0] = VK_DYNAMIC_STATE_VIEWPORT;
+    DynamicStates[1] = VK_DYNAMIC_STATE_SCISSOR;
+    
+    PipelineDynamicStateCreateInfo = (VkPipelineDynamicStateCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .dynamicStateCount = ArrayCount(DynamicStates),
+        .pDynamicStates = DynamicStates,
+    };
+    
+    DescriptorSetLayoutBinding = (VkDescriptorSetLayoutBinding)
+    {
+        .binding = 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
+        .pImmutableSamplers = NULL,
+    };
+    
+    DescriptorSetLayoutCreateInfo = (VkDescriptorSetLayoutCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .bindingCount = 1,
+        .pBindings = &DescriptorSetLayoutBinding,
+    };
+    
+    Result = vkCreateDescriptorSetLayout(LogicalDevice, &DescriptorSetLayoutCreateInfo, NULL, &DescriptorSetLayout_Sample);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create descriptor set layout: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    PipelineLayoutCreateInfo = (VkPipelineLayoutCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .setLayoutCount = 1,
+        .pSetLayouts = &DescriptorSetLayout_Sample,
+        .pushConstantRangeCount = 0,
+        .pPushConstantRanges = NULL,
+    };
+    
+    Result = vkCreatePipelineLayout(LogicalDevice, &PipelineLayoutCreateInfo, NULL, &PipelineLayout_Sample);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create pipeline layout: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    ColorAttachmentDescription = (VkAttachmentDescription)
+    {
+        .flags = 0,
+        .format = SwapchainImageFormat.format,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+        .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+    };
+    
+    ColorAttachmentReference = (VkAttachmentReference)
+    {
+        .attachment = 0,
+        .layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    };
+    
+    SubpassDescription = (VkSubpassDescription)
+    {
+        .flags = 0,
+        .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
+        .inputAttachmentCount = 0,
+        .pInputAttachments = NULL,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &ColorAttachmentReference,
+        .pResolveAttachments = NULL,
+        .pDepthStencilAttachment = NULL,
+        .preserveAttachmentCount = 0,
+        .pPreserveAttachments = NULL,
+    };
+    
+    SubpassDependency = (VkSubpassDependency)
+    {
+        .srcSubpass = VK_SUBPASS_EXTERNAL,
+        .dstSubpass = 0,
+        .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccessMask = 0,
+        .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+        .dependencyFlags = 0,
+    };
+    
+    RenderPassCreateInfo = (VkRenderPassCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .attachmentCount = 1,
+        .pAttachments = &ColorAttachmentDescription,
+        .subpassCount = 1,
+        .pSubpasses = &SubpassDescription,
+        .dependencyCount = 1,
+        .pDependencies = &SubpassDependency,
+    };
+    
+    Result = vkCreateRenderPass(LogicalDevice, &RenderPassCreateInfo, NULL, &RenderPass_Sample);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create render pass: %d", Result);
+        return 1;
+    }
+    
+    PipelineCreateInfo = (VkGraphicsPipelineCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .stageCount = ArrayCount(ShaderStages),
+        .pStages = ShaderStages,
+        .pVertexInputState = &VertexInputCreateInfo,
+        .pInputAssemblyState = &InputAssemblyStateCreateInfo,
+        .pTessellationState = NULL,
+        .pViewportState = &ViewportStateCreateInfo,
+        .pRasterizationState = &RasterizationStateCreateInfo,
+        .pMultisampleState = &MultisampleStateCreateInfo,
+        .pDepthStencilState = NULL,
+        .pColorBlendState = &ColorBlendStateCreateInfo,
+        .pDynamicState = NULL,
+        .layout = PipelineLayout_Sample,
+        .renderPass = RenderPass_Sample,
+        .subpass = 0,
+        .basePipelineHandle = VK_NULL_HANDLE,
+        .basePipelineIndex = -1,
+    };
+    
+    Result = vkCreateGraphicsPipelines(LogicalDevice, VK_NULL_HANDLE, 1, &PipelineCreateInfo, NULL, &GraphicsPipeline_Sample);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create graphics pipeline: %d", Result);
+        return 1;
+    }
+    
+    vkDestroyShaderModule(LogicalDevice, VertexShaderModule, NULL);
+    vkDestroyShaderModule(LogicalDevice, FragmentShaderModule, NULL);
     
     
     
