@@ -12,6 +12,8 @@
 #include "game.h"
 #include "vulcan.h"
 
+VkViewport Viewport;
+VkRect2D Scissor;
 
 typedef union vertex_input_attribute_descriptions
 {
@@ -114,7 +116,7 @@ int main(int argc, char *argv[])
     VkDeviceCreateInfo LogicalDeviceCreateInfo;
     VkDevice LogicalDevice;
     
-    //==================SWAPCHAIN=====================
+    //===============SWAPCHAIN CREATION===============
     b32 DesiredFormatFound;
     VkSurfaceFormatKHR SwapchainImageFormat;
     VkPresentModeKHR SwapchainPresentMode;
@@ -126,24 +128,30 @@ int main(int argc, char *argv[])
     VkSwapchainCreateInfoKHR SwapchainCreateInfo;
     VkSwapchainKHR Swapchain;
     
-    //================IMAGE VIEWS=====================
-    VkImageView *SwapchainImageViews;
+    //================SWAPCHAIN IMAGES================
+    //=================IMAGE VIEWS &==================
+    //==================FRAMEBUFFERS==================
     u32 SwapchainImageCount;
     VkImage *SwapchainImages;
+    VkImageView *SwapchainImageViews;
     VkComponentMapping Components;
     VkImageSubresourceRange SubresourceRange;
     VkImageViewCreateInfo ImageViewCreateInfo;
+    VkFramebuffer *SwapchainFramebuffers;
+    VkFramebufferCreateInfo SwapchainFramebufferCreateInfo;
+    
+    //============FIXED RESOLUTION IMAGE==============
+    //================IMAGE VIEW &====================
+    //=================FRAMEBUFFER====================
+    
     
     //==============VERTEX PIPELNE====================
     vertex Vertices[4];
     u16 Indices[6];
     VkVertexInputBindingDescription VertexInputBindingDescription;
     vertex_input_attribute_descriptions VertexInputAttributeDescriptions;
-    VkDescriptorSetLayoutBinding DescriptorSetLayoutBinding;
-    VkDescriptorSetLayoutCreateInfo DescriptorSetLayoutCreateInfo;
-    VkDescriptorSetLayout DescriptorSetLayout;
     
-    //==============GRAPHICS PIPELINE=================
+    //==========GRAPHICS PIPELINE STUFF===============
     char *VertexShaderPath;
     char *FragmentShaderPath;
     VkShaderModule VertexShaderModule;
@@ -153,28 +161,32 @@ int main(int argc, char *argv[])
     VkPipelineShaderStageCreateInfo ShaderStages[2];
     VkPipelineVertexInputStateCreateInfo VertexInputCreateInfo;
     VkPipelineInputAssemblyStateCreateInfo InputAssemblyStateCreateInfo;
-    VkViewport Viewport;
-    VkRect2D Scissor;
     VkPipelineViewportStateCreateInfo ViewportStateCreateInfo;
     VkPipelineRasterizationStateCreateInfo RasterizationStateCreateInfo;
     VkPipelineMultisampleStateCreateInfo MultisampleStateCreateInfo;
     VkPipelineColorBlendAttachmentState ColorBlendAttachmentState;
     VkPipelineColorBlendStateCreateInfo ColorBlendStateCreateInfo;
+    VkDynamicState DynamicStates[2];
+    VkPipelineDynamicStateCreateInfo PipelineDynamicStateCreateInfo;
+    VkDescriptorSetLayoutBinding DescriptorSetLayoutBinding;
+    VkDescriptorSetLayoutCreateInfo DescriptorSetLayoutCreateInfo;
     VkPipelineLayoutCreateInfo PipelineLayoutCreateInfo;
-    VkPipelineLayout PipelineLayout;
     VkAttachmentDescription ColorAttachmentDescription;
     VkAttachmentReference ColorAttachmentReference;
     VkSubpassDescription SubpassDescription;
-    VkRenderPass RenderPass;
     VkSubpassDependency SubpassDependency;
     VkRenderPassCreateInfo RenderPassCreateInfo;
     VkGraphicsPipelineCreateInfo PipelineCreateInfo;
-    VkPipeline GraphicsPipeline;
     
-    //=================FRAMEBUFFERS===================
-    VkFramebuffer *SwapchainFramebuffers;
-    VkImageView SwapchainFramebufferAttachments[1];
-    VkFramebufferCreateInfo SwapchainFramebufferCreateInfo;
+    //====================RENDER======================
+    //==============GRAPHICS PIPELINE=================
+    
+    //====================SAMPLE======================
+    //==============GRAPHICS PIPELINE=================
+    VkDescriptorSetLayout DescriptorSetLayout_Sample;
+    VkPipelineLayout PipelineLayout_Sample;
+    VkRenderPass RenderPass_Sample;
+    VkPipeline GraphicsPipeline_Sample;
     
     //===============COMMBAND BUFFERS=================
     VkQueue GraphicsQueue;
@@ -982,9 +994,9 @@ int main(int argc, char *argv[])
     
     
     //========================================================================
-    //========================================================================
-    //=======================CREATE IMAGE VIEWS===============================
-    //========================================================================
+    //==========================SWAPCHAIN IMAGES==============================
+    //===========================IMAGE VIEWS &================================
+    //============================FRAMEBUFFERS================================
     //========================================================================
     SwapchainImageCount = 0;
     vkGetSwapchainImagesKHR(LogicalDevice, Swapchain, &SwapchainImageCount, NULL);
@@ -992,6 +1004,7 @@ int main(int argc, char *argv[])
     SwapchainImages = PushArray(&Eternal, VkImage, SwapchainImageCount);
     vkGetSwapchainImagesKHR(LogicalDevice, Swapchain, &SwapchainImageCount, SwapchainImages);
     
+    //=================IMAGE VIEWS====================
     SwapchainImageViews = PushArray(&Eternal, VkImageView, SwapchainImageCount);
     
     Components = (VkComponentMapping)
@@ -1033,6 +1046,33 @@ int main(int argc, char *argv[])
             return 1;
         }
     }
+    
+    //=================FRAMEBUFFERS===================
+    SwapchainFramebuffers = PushArray(&Eternal, VkFramebuffer, SwapchainImageCount);
+    
+    for(i = 0; i < SwapchainImageCount; ++i)
+    {
+        SwapchainFramebufferCreateInfo = (VkFramebufferCreateInfo)
+        {
+            .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+            .pNext = NULL,
+            .flags = 0,
+            .renderPass = RenderPass,
+            .attachmentCount = 1,
+            .pAttachments = &SwapchainImageViews[i],
+            .width = SwapchainExtent.width,
+            .height = SwapchainExtent.height,
+            .layers = 1,
+        };
+        
+        Result = vkCreateFramebuffer(LogicalDevice, &SwapchainFramebufferCreateInfo, NULL, &SwapchainFramebuffers[i]);
+        if(Result != VK_SUCCESS)
+        {
+            SDL_Log("Failed to create framebuffer: %d", Result);
+            return 1;
+        }
+    }
+    
     
     
     //========================================================================
@@ -1380,17 +1420,6 @@ int main(int argc, char *argv[])
     //======================GRAPHICS PIPELINE=================================
     //========================================================================
     //========================================================================
-    
-    //==================SAMPLE========================
-    //=============GRAPHICS PIPELINE==================
-    VkDynamicState DynamicStates[2];
-    VkPipelineDynamicStateCreateInfo PipelineDynamicStateCreateInfo;
-    VkDescriptorSetLayout DescriptorSetLayout_Sample;
-    VkPipelineLayout PipelineLayout_Sample;
-    
-    
-    
-    
     SDL_asprintf(&VertexShaderPath, "%ssample_vert.spv", SDL_GetBasePath());
     SDL_asprintf(&FragmentShaderPath, "%ssample_frag.spv", SDL_GetBasePath());
     
@@ -1670,61 +1699,6 @@ int main(int argc, char *argv[])
     
     vkDestroyShaderModule(LogicalDevice, VertexShaderModule, NULL);
     vkDestroyShaderModule(LogicalDevice, FragmentShaderModule, NULL);
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    //========================================================================
-    //========================================================================
-    //==========================FRAMEBUFFERS==================================
-    //========================================================================
-    //========================================================================
-    SwapchainFramebuffers = PushArray(&Eternal, VkFramebuffer, SwapchainImageCount);
-    
-    for(i = 0; i < SwapchainImageCount; ++i)
-    {
-        SwapchainFramebufferAttachments[0] = SwapchainImageViews[i];
-        
-        SwapchainFramebufferCreateInfo = (VkFramebufferCreateInfo)
-        {
-            .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-            .pNext = NULL,
-            .flags = 0,
-            .renderPass = RenderPass,
-            .attachmentCount = 1,
-            .pAttachments = SwapchainFramebufferAttachments,
-            .width = SwapchainExtent.width,
-            .height = SwapchainExtent.height,
-            .layers = 1,
-        };
-        
-        Result = vkCreateFramebuffer(LogicalDevice, &SwapchainFramebufferCreateInfo, NULL, &SwapchainFramebuffers[i]);
-        if(Result != VK_SUCCESS)
-        {
-            SDL_Log("Failed to create framebuffer: %d", Result);
-            return 1;
-        }
-    }
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     
     
     //========================================================================
