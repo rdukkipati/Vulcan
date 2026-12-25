@@ -145,6 +145,65 @@ int main(int argc, char *argv[])
     //=================FRAMEBUFFER====================
     
     
+    
+    
+    
+    
+    
+    
+    
+    ImageCreateInfo = (VkImageCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = SwapchainImageFormat.format,
+        .extent = 
+        {
+            .width = 1920,
+            .height = 1080,
+            .depth = 1,
+        },
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = 0,
+        .pQueueFamilyIndices = NULL,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+    
+    Result = vkCreateImage(LogicalDevice, &ImageCreateInfo, NULL, &FixedResolutionImage);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create fixed resolution image: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    vkGetImageMemoryRequirements(LogicalDevice, FixedResolutionImage, &FixedResolutionImageMemoryRequirements);
+    
+    FixedResolutionImageMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    {
+        .sType = allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = NULL,
+        .allocationSize = FixedResolutionImageMemoryRequirements.size,
+        .memoryTypeIndex = FixedResolutionImageMemoryTypeIndex,
+    };
+    
+    Result = vkAllocateMemory(LogicalDevice, &FixedResolutionImageMemoryAllocateInfo, NULL, &FixedResolutionImageMemory);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to allocate fixed resolution image memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    vkBindImageMemory(LogicalDevice, FixedResolutionImage, FixedResolutionImageMemory, 0);
+    
+    
+    
     //==============VERTEX PIPELNE====================
     vertex Vertices[4];
     u16 Indices[6];
@@ -201,28 +260,37 @@ int main(int argc, char *argv[])
     VkBufferCreateInfo StagingVertexAndIndexBufferCreateInfo;
     VkBufferCreateInfo VertexAndIndexBufferCreateInfo;
     VkBufferCreateInfo UniformBufferCreateInfo;
+    VkImageCreateInfo ImageCreateInfo;
     VkBuffer StagingVertexAndIndexBuffer;
     VkBuffer VertexAndIndexBuffer;
     VkBuffer UniformBuffer;
+    VkImage FixedResolutionImage;
     VkMemoryRequirements StagingVertexAndIndexBufferMemoryRequirements;
     VkMemoryRequirements VertexAndIndexBufferMemoryRequirements;
     VkMemoryRequirements UniformBufferMemoryRequirements;
+    VkMemoryRequirements FixedResolutionImageMemoryRequirements;
     VkPhysicalDeviceMemoryProperties PhysicalDeviceMemoryProperties;
     VkMemoryPropertyFlags StagingVertexAndIndexBufferRequiredMemoryPropertyFlags;
     VkMemoryPropertyFlags VertexAndIndexBufferRequiredMemoryPropertyFlags;
     VkMemoryPropertyFlags UniformBufferRequiredMemoryPropertyFlags;
+    VkMemoryPropertyFlags FixedResolutionImageRequiredMemoryPropertyFlags;
     b32 StagingVertexAndIndexBufferMemoryTypeIndexFound;
     b32 VertexAndIndexBufferMemoryTypeIndexFound;
     b32 UniformBufferMemoryTypeIndexFound;
+    b32 FixedResolutionImageMemoryTypeIndexFound;
     u32 StagingVertexAndIndexBufferMemoryTypeIndex;
     u32 VertexAndIndexBufferMemoryTypeIndex;
     u32 UniformBufferMemoryTypeIndex;
+    u32 FixedResolutionImageMemoryTypeIndex;
     VkMemoryAllocateInfo StagingVertexAndIndexBufferMemoryAllocateInfo;
     VkMemoryAllocateInfo VertexAndIndexBufferMemoryAllocateInfo;
     VkMemoryAllocateInfo UniformBufferMemoryAllocateInfo;
+    VkMemoryAllocateInfo FixedResolutionImageMemoryAllocateInfo;
     VkDeviceMemory StagingVertexAndIndexBufferMemory;
     VkDeviceMemory VertexAndIndexBufferMemory;
     VkDeviceMemory UniformBufferMemory;
+    VkDeviceMemory FixedResolutionImageMemory;
+    
     void *UniformBufferMapped;
     void *StagingVertexAndIndexBufferMapped;
     VkBufferCopy VertexAndIndexBufferCopyRegion;
@@ -2001,30 +2069,62 @@ int main(int argc, char *argv[])
     //=========================DESCRIPTOR SET=================================
     //========================================================================
     //========================================================================
-    DescriptorPoolSize = (VkDescriptorPoolSize)
+    DescriptorPoolSize_Uniform = (VkDescriptorPoolSize)
     {
         .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
         .descriptorCount = 1,
     };
     
-    DescriptorPoolCreateInfo = (VkDescriptorPoolCreateInfo)
+    DescriptorPoolSize_CombinedImageSampler = (VkDescriptorPoolSize)
+    {
+        .type =  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .descriptorCount = 1,
+    };
+    
+    DescriptorPoolCreateInfo_Uniform = (VkDescriptorPoolCreateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .pNext = NULL,
         .flags = 0,
         .maxSets = 1,
         .poolSizeCount = 1,
-        .pPoolSizes = &DescriptorPoolSize,
+        .pPoolSizes = &DescriptorPoolSize_Uniform,
     };
     
-    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo, NULL, &DescriptorPool);
+    DescriptorPoolCreateInfo_CombinedImageSampler = (VkDescriptorPoolCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .maxSets = 1,
+        .poolSizeCount = 1,
+        .pPoolSizes = &DescriptorPoolSize_CombinedImageSampler,
+    };
+    
+    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo_Uniform, NULL, &DescriptorPool_Uniform);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create descriptor pool: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    DescriptorSetAllocateInfo = (VkDescriptorSetAllocateInfo)
+    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo_CombinedImageSampler, NULL, &DescriptorPool_CombinedImageSampler);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create descriptor pool: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    DescriptorSetAllocateInfo_Uniform = (VkDescriptorSetAllocateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .pNext = NULL,
+        .descriptorPool = DescriptorPool_Uniform,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &DescriptorSetLayout_Render,
+    };
+    
+    DescriptorSetAllocateInfo_CombinedImageSampler = (VkDescriptorSetAllocateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .pNext = NULL,
