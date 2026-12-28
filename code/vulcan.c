@@ -174,24 +174,6 @@ int main(int argc, char *argv[])
     
     
     
-    FixedResolutionImageMemoryAllocateInfo = (VkMemoryAllocateInfo)
-    {
-        .sType = allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .pNext = NULL,
-        .allocationSize = FixedResolutionImageMemoryRequirements.size,
-        .memoryTypeIndex = FixedResolutionImageMemoryTypeIndex,
-    };
-    
-    Result = vkAllocateMemory(LogicalDevice, &FixedResolutionImageMemoryAllocateInfo, NULL, &FixedResolutionImageMemory);
-    if(Result != VK_SUCCESS)
-    {
-        SDL_Log("Failed to allocate fixed resolution image memory: %d", Result);
-        return SDL_APP_FAILURE;
-    }
-    
-    vkBindImageMemory(LogicalDevice, FixedResolutionImage, FixedResolutionImageMemory, 0);
-    
-    
     
     //==============VERTEX PIPELNE====================
     vertex Vertices[4];
@@ -245,44 +227,49 @@ int main(int argc, char *argv[])
     VkCommandBuffer CommandBuffer;
     VkCommandBufferBeginInfo CommandBufferBeginInfo;
     
-    //==================BUFFERS======================= 
+    //==================BUFFERS=======================
+    VkDeviceSize IndicesOffset;
+    
     VkBufferCreateInfo StagingVertexAndIndexBufferCreateInfo;
     VkBufferCreateInfo VertexAndIndexBufferCreateInfo;
     VkBufferCreateInfo UniformBufferCreateInfo;
-    VkImageCreateInfo ImageCreateInfo;
+    VkImageCreateInfo FixedResolutionImageCreateInfo;
+    
     VkBuffer StagingVertexAndIndexBuffer;
     VkBuffer VertexAndIndexBuffer;
     VkBuffer UniformBuffer;
     VkImage FixedResolutionImage;
+    
     VkMemoryRequirements StagingVertexAndIndexBufferMemoryRequirements;
     VkMemoryRequirements VertexAndIndexBufferMemoryRequirements;
     VkMemoryRequirements UniformBufferMemoryRequirements;
     VkMemoryRequirements FixedResolutionImageMemoryRequirements;
     VkPhysicalDeviceMemoryProperties PhysicalDeviceMemoryProperties;
-    VkMemoryPropertyFlags StagingVertexAndIndexBufferRequiredMemoryPropertyFlags;
-    VkMemoryPropertyFlags VertexAndIndexBufferRequiredMemoryPropertyFlags;
-    VkMemoryPropertyFlags UniformBufferRequiredMemoryPropertyFlags;
-    VkMemoryPropertyFlags FixedResolutionImageRequiredMemoryPropertyFlags;
-    b32 StagingVertexAndIndexBufferMemoryTypeIndexFound;
-    b32 VertexAndIndexBufferMemoryTypeIndexFound;
-    b32 UniformBufferMemoryTypeIndexFound;
-    b32 FixedResolutionImageMemoryTypeIndexFound;
-    u32 StagingVertexAndIndexBufferMemoryTypeIndex;
-    u32 VertexAndIndexBufferMemoryTypeIndex;
-    u32 UniformBufferMemoryTypeIndex;
-    u32 FixedResolutionImageMemoryTypeIndex;
-    VkMemoryAllocateInfo StagingVertexAndIndexBufferMemoryAllocateInfo;
-    VkMemoryAllocateInfo VertexAndIndexBufferMemoryAllocateInfo;
-    VkMemoryAllocateInfo UniformBufferMemoryAllocateInfo;
-    VkMemoryAllocateInfo FixedResolutionImageMemoryAllocateInfo;
-    VkDeviceMemory StagingVertexAndIndexBufferMemory;
-    VkDeviceMemory VertexAndIndexBufferMemory;
-    VkDeviceMemory UniformBufferMemory;
-    VkDeviceMemory FixedResolutionImageMemory;
+    
+    b32 LinearStagingMemoryTypeIndexFound = false;
+    b32 LinearDeviceLocalMemoryTypeIndexFound = false;
+    b32 LinearHostCoherentMemoryTypeIndexFound = false;
+    b32 NonLinearDeviceLocalMemoryTypeIndexFound = false;
+    
+    u32 LinearStagingMemoryTypeIndex;
+    u32 LinearDeviceLocalMemoryTypeIndex;
+    u32 LinearHostCoherentMemoryTypeIndex;
+    u32 NonLinearDeviceLocalMemoryTypeIndex;
+    
+    VkMemoryAllocateInfo LinearStagingMemoryAllocateInfo;
+    VkMemoryAllocateInfo LinearDeviceLocalMemoryAllocateInfo;
+    VkMemoryAllocateInfo LinearHostCoherentMemoryAllocateInfo;
+    VkMemoryAllocateInfo NonLinearDeviceLocalMemoryAllocateInfo;
+    
+    VkDeviceMemory LinearStagingMemory;
+    VkDeviceMemory LinearDeviceLocalMemory;
+    VkDeviceMemory LinearHostCoherentMemory;
+    VkDeviceMemory NonLinearDeviceLocalMemory;
     
     void *UniformBufferMapped;
+    
     void *StagingVertexAndIndexBufferMapped;
-    VkBufferCopy VertexAndIndexBufferCopyRegion;
+    VkBufferCopy BufferCopy;
     VkSubmitInfo SubmitInfo;
     VkDeviceSize VertexBufferOffset;
     
@@ -1817,7 +1804,7 @@ int main(int argc, char *argv[])
     //========================================================================
     
     //==============CREATE RESOURCES==================
-    VkDeviceSize IndicesOffset = AlignUp(sizeof(Vertices), sizeof(Indices[0]));
+    IndicesOffset = AlignUp(sizeof(Vertices), sizeof(Indices[0]));
     
     StagingVertexAndIndexBufferCreateInfo = (VkBufferCreateInfo)
     {
@@ -2059,7 +2046,7 @@ int main(int argc, char *argv[])
     
     
     //==============PERSISTENT MAP================
-    Result = vkMapMemory(LogicalDevice, UniformBufferMemory, 0, sizeof(transforms), 0, &UniformBufferMapped);
+    Result = vkMapMemory(LogicalDevice, UniformBufferMemory, 0, UniformBufferMemoryRequirements.size, 0, &UniformBufferMapped);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to map uniform buffer memory: %d", Result);
@@ -2069,7 +2056,7 @@ int main(int argc, char *argv[])
     
     //==============STAGING MAP &=================
     //==================COPY======================
-    Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, sizeof(Vertices) + sizeof(Indices), 0, &StagingVertexAndIndexBufferMapped);
+    Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, StagingVertexAndIndexBufferMemoryRequirements.size, 0, &StagingVertexAndIndexBufferMapped);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to map staging vertex buffer memory: %d", Result);
@@ -2077,19 +2064,19 @@ int main(int argc, char *argv[])
     }
     
     memcpy(StagingVertexAndIndexBufferMapped, Vertices, sizeof(Vertices));
-    memcpy((void *)((u8 *)StagingVertexAndIndexBufferMapped + sizeof(Vertices)), Indices, sizeof(Indices));
+    memcpy((void *)((u8 *)StagingVertexAndIndexBufferMapped + IndicesOffset), Indices, sizeof(Indices));
     
     vkUnmapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory);
     
-    VertexAndIndexBufferCopyRegion = (VkBufferCopy)
+    BufferCopy = (VkBufferCopy)
     {
         .srcOffset = 0,
         .dstOffset = 0,
-        .size = sizeof(Vertices) + sizeof(Indices),
+        .size = StagingVertexAndIndexBufferMemoryRequirements.size,
     };
     
     vkBeginCommandBuffer(CommandBuffer, &CommandBufferBeginInfo);
-    vkCmdCopyBuffer(CommandBuffer, StagingVertexAndIndexBuffer, VertexAndIndexBuffer, 1, &VertexAndIndexBufferCopyRegion);
+    vkCmdCopyBuffer(CommandBuffer, StagingVertexAndIndexBuffer, VertexAndIndexBuffer, 1, &BufferCopy);
     vkEndCommandBuffer(CommandBuffer);
     
     SubmitInfo = (VkSubmitInfo)
