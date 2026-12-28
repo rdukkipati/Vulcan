@@ -1,5 +1,5 @@
 internal SDL_Time
-SDL_GetLastWriteTime(const char *Filename)
+GetLastWriteTime(const char *Filename)
 {
     SDL_PathInfo FileInfo = {0};
     
@@ -12,7 +12,7 @@ SDL_GetLastWriteTime(const char *Filename)
 }
 
 internal void
-SDL_LoadGameCode(SDL_SharedObject **GameDLL, char *GameDLLPath, game_update_and_render **GameUpdateAndRender)
+LoadGameCode(SDL_SharedObject **GameDLL, char *GameDLLPath, game_update_and_render **GameUpdateAndRender)
 {
     *GameDLL = SDL_LoadObject(GameDLLPath);
     if(*GameDLL)
@@ -22,7 +22,7 @@ SDL_LoadGameCode(SDL_SharedObject **GameDLL, char *GameDLLPath, game_update_and_
 }
 
 internal void
-SDL_UnloadGameCode(SDL_SharedObject **GameDLL, game_update_and_render **GameUpdateAndRender)
+UnloadGameCode(SDL_SharedObject **GameDLL, game_update_and_render **GameUpdateAndRender)
 {
     if(*GameDLL)
     {
@@ -142,5 +142,8 @@ LoadShaderModule(char *ShaderPath, arena *Transient, VkDevice LogicalDevice)
     return ShaderModule;
 }
 
-
-
+internal VkDeviceSize
+AlignUp(VkDeviceSize InitialOffset, VkDeviceSize Alignment)
+{
+    return (InitialOffset + Alignment - 1) & ~(Alignment - 1);
+}

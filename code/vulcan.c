@@ -1817,12 +1817,14 @@ int main(int argc, char *argv[])
     //========================================================================
     
     //==============CREATE RESOURCES==================
+    VkDeviceSize IndicesOffset = AlignUp(sizeof(Vertices), sizeof(Indices[0]));
+    
     StagingVertexAndIndexBufferCreateInfo = (VkBufferCreateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .pNext = NULL,
         .flags = 0,
-        .size = sizeof(Vertices) + sizeof(Indices),
+        .size = IndicesOffset + sizeof(Indices), 
         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .queueFamilyIndexCount = 0,
@@ -1834,7 +1836,7 @@ int main(int argc, char *argv[])
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .pNext = NULL,
         .flags = 0,
-        .size = sizeof(Vertices) + sizeof(Indices),
+        .size = IndicesOffset + sizeof(Indices),
         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
             VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
@@ -1854,7 +1856,7 @@ int main(int argc, char *argv[])
         .pQueueFamilyIndices = NULL,
     };
     
-    ImageCreateInfo = (VkImageCreateInfo)
+    FixedResolutionImageCreateInfo = (VkImageCreateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .pNext = NULL,
@@ -1899,7 +1901,7 @@ int main(int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
     
-    Result = vkCreateImage(LogicalDevice, &ImageCreateInfo, NULL, &FixedResolutionImage);
+    Result = vkCreateImage(LogicalDevice, &FixedResolutionImageCreateInfo, NULL, &FixedResolutionImage);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create fixed resolution image: %d", Result);
@@ -1915,40 +1917,46 @@ int main(int argc, char *argv[])
     
     vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, &PhysicalDeviceMemoryProperties);
     
-    StagingMemoryTypeIndexFound = false;
-    DeviceLocalBufferMemoryTypeIndexFound = false;
-    DeviceLocalImageMemoryTypeIndexFound = false;
-    HostCoherentMemoryTypeIndexFound = false;
+    LinearStagingMemoryTypeIndexFound = false;
+    LinearDeviceLocalMemoryTypeIndexFound = false;
+    LinearHostCoherentMemoryTypeIndexFound = false;
+    NonLinearDeviceLocalMemoryTypeIndexFound = false;
     
     for(i = 0; i < PhysicalDeviceMemoryProperties.memoryTypeCount; ++i)
     {
         if((StagingVertexAndIndexBufferMemoryRequirements.memoryTypeBits & (1 << i)) && ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) == (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)))
         {
-            StagingMemoryTypeIndex = i;
-            StagingMemoryTypeIndexFound = true;
+            LinearStagingMemoryTypeIndex = i;
+            LinearStagingMemoryTypeIndexFound = true;
         }
         
         if((VertexAndIndexBufferMemoryRequirements.memoryTypeBits & (1 << i)) &&
-           (FixedResolutionImageMemoryRequirements.memoryTypeBits & (1 << i)) &&
            ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
         {
-            DeviceLocalMemoryTypeIndex = i;
-            DeviceLocalMemoryTypeIndexFound = true;
+            LinearDeviceLocalMemoryTypeIndex = i;
+            LinearDeviceLocalMemoryTypeIndexFound = true;
         }
         
         if((UniformBufferMemoryRequirements.memoryTypeBits & (1 << i)) && ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) == (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)))
         {
-            HostCoherentMemoryTypeIndex = i;
-            HostCoherentMemoryTypeIndexFound = true;
+            LinearHostCoherentMemoryTypeIndex = i;
+            LinearHostCoherentMemoryTypeIndexFound = true;
         }
         
-        if(StagingMemoryTypeIndexFound && DeviceLocalMemoryTypeIndexFound && HostCoherentMemoryTypeIndexFound)
+        if((FixedResolutionImageMemoryRequirements.memoryTypeBits & (1 << i)) &&
+           ((PhysicalDeviceMemoryProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+        {
+            NonLinearDeviceLocalMemoryTypeIndex = i;
+            NonLinearDeviceLocalMemoryTypeIndexFound = true;
+        }
+        
+        if(LinearStagingMemoryTypeIndexFound && LinearDeviceLocalMemoryTypeIndexFound && LinearHostCoherentMemoryTypeIndexFound && NonLinearDeviceLocalMemoryTypeIndexFound)
         {
             break;
         }
     }
     
-    if(!StagingMemoryTypeIndexFound || !DeviceLocalMemoryTypeIndexFound || !HostCoherentMemoryTypeIndexFound)
+    if(!LinearStagingMemoryTypeIndexFound || !LinearDeviceLocalMemoryTypeIndexFound || !LinearHostCoherentMemoryTypeIndexFound || !NonLinearDeviceLocalMemoryTypeIndexFound)
     {
         SDL_Log("Failed to find suitable memory types for gpu resources");
         return SDL_APP_FAILURE;
@@ -1956,46 +1964,61 @@ int main(int argc, char *argv[])
     
     
     //===============ALLOCATIONS==================
-    StagingVertexAndIndexBufferMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    // IMPORTANT: separate allocations for linear vs non linear resources
+    LinearStagingMemoryAllocateInfo = (VkMemoryAllocateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .pNext = NULL,
         .allocationSize = StagingVertexAndIndexBufferMemoryRequirements.size,
-        .memoryTypeIndex = StagingVertexAndIndexBufferMemoryTypeIndex,
+        .memoryTypeIndex = LinearStagingMemoryTypeIndex,
     };
     
-    VertexAndIndexBufferMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    LinearDeviceLocalMemoryAllocateInfo = (VkMemoryAllocateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .pNext = NULL,
         .allocationSize = VertexAndIndexBufferMemoryRequirements.size,
-        .memoryTypeIndex = VertexAndIndexBufferMemoryTypeIndex,
+        .memoryTypeIndex = LinearDeviceLocalMemoryTypeIndex,
     };
     
-    UniformBufferMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    LinearHostCoherentMemoryAllocateInfo = (VkMemoryAllocateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .pNext = NULL,
         .allocationSize = UniformBufferMemoryRequirements.size,
-        .memoryTypeIndex = UniformBufferMemoryTypeIndex,
+        .memoryTypeIndex = LinearHostCoherentMemoryTypeIndex,
     };
     
+    NonLinearDeviceLocalMemoryAllocateInfo = (VkMemoryAllocateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = NULL,
+        .allocationSize = FixedResolutionImageMemoryRequirements.size,
+        .memoryTypeIndex = NonLinearDeviceLocalMemoryTypeIndex,
+    };
     
-    Result = vkAllocateMemory(LogicalDevice, &StagingVertexAndIndexBufferMemoryAllocateInfo, NULL, &StagingVertexAndIndexBufferMemory);
+    Result = vkAllocateMemory(LogicalDevice, &LinearStagingMemoryAllocateInfo, NULL, &LinearStagingMemory);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to allocate staging vertex buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    Result = vkAllocateMemory(LogicalDevice, &VertexAndIndexBufferMemoryAllocateInfo, NULL, &VertexAndIndexBufferMemory);
+    Result = vkAllocateMemory(LogicalDevice, &LinearDeviceLocalMemoryAllocateInfo, NULL, &LinearDeviceLocalMemory);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to allocate vertex buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    Result = vkAllocateMemory(LogicalDevice, &UniformBufferMemoryAllocateInfo, NULL, &UniformBufferMemory);
+    Result = vkAllocateMemory(LogicalDevice, &LinearHostCoherentMemoryAllocateInfo, NULL, &LinearHostCoherentMemory);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to allocate uniform buffer memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    Result = vkAllocateMemory(LogicalDevice, &NonLinearDeviceLocalMemoryAllocateInfo, NULL, &NonLinearDeviceLocalMemory);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to allocate uniform buffer memory: %d", Result);
@@ -2003,27 +2026,39 @@ int main(int argc, char *argv[])
     }
     
     //===============BIND MEMORY==================
-    Result = vkBindBufferMemory(LogicalDevice, StagingVertexAndIndexBuffer, StagingVertexAndIndexBufferMemory, 0);
+    Result = vkBindBufferMemory(LogicalDevice, StagingVertexAndIndexBuffer, LinearStagingMemory, 0);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to bind staging vertex buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    Result = vkBindBufferMemory(LogicalDevice, VertexAndIndexBuffer, VertexAndIndexBufferMemory, 0);
+    Result = vkBindBufferMemory(LogicalDevice, VertexAndIndexBuffer, LinearDeviceLocalMemory, 0);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to bind vertex buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    Result = vkBindBufferMemory(LogicalDevice, UniformBuffer, UniformBufferMemory, 0);
+    Result = vkBindBufferMemory(LogicalDevice, UniformBuffer, LinearHostCoherentMemory, 0);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to bind uniform buffer memory: %d", Result);
         return SDL_APP_FAILURE;
     }
     
+    Result = vkBindImageMemory(LogicalDevice, FixedResolutionImage, NonLinearDeviceLocalMemory, 0);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to bind offscreen render target to memory: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    
+    
+    
+    
+    //==============PERSISTENT MAP================
     Result = vkMapMemory(LogicalDevice, UniformBufferMemory, 0, sizeof(transforms), 0, &UniformBufferMapped);
     if(Result != VK_SUCCESS)
     {
@@ -2031,6 +2066,9 @@ int main(int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
     
+    
+    //==============STAGING MAP &=================
+    //==================COPY======================
     Result = vkMapMemory(LogicalDevice, StagingVertexAndIndexBufferMemory, 0, sizeof(Vertices) + sizeof(Indices), 0, &StagingVertexAndIndexBufferMapped);
     if(Result != VK_SUCCESS)
     {
@@ -2068,6 +2106,8 @@ int main(int argc, char *argv[])
     };
     
     vkQueueSubmit(GraphicsQueue, 1, &SubmitInfo, VK_NULL_HANDLE);
+    
+    // TODO: replace with a fence
     vkQueueWaitIdle(GraphicsQueue);
     
     vkDestroyBuffer(LogicalDevice, StagingVertexAndIndexBuffer, NULL);
@@ -2259,8 +2299,8 @@ int main(int argc, char *argv[])
     
     //==============FINAL SETUP=======================
     SDL_asprintf(&GameDLLPath, "%sgame.so", SDL_GetBasePath());
-    SDL_LoadGameCode(&GameDLL, GameDLLPath, &GameUpdateAndRender);
-    LastGameDLLWrite = SDL_GetLastWriteTime(GameDLLPath);
+    LoadGameCode(&GameDLL, GameDLLPath, &GameUpdateAndRender);
+    LastGameDLLWrite = GetLastWriteTime(GameDLLPath);
     
     TargetSecondsPerFrame = 1.0 / 30.0;
     GameInput->TargetSecondsPerFrame = (f32)TargetSecondsPerFrame;
@@ -2290,12 +2330,12 @@ int main(int argc, char *argv[])
         }
         
         //==========HOT RELOAD GAME CODE==============
-        NewGameDLLWrite = SDL_GetLastWriteTime(GameDLLPath);
+        NewGameDLLWrite = GetLastWriteTime(GameDLLPath);
         if(NewGameDLLWrite != LastGameDLLWrite)
         {
             LastGameDLLWrite = NewGameDLLWrite;
-            SDL_UnloadGameCode(&GameDLL, &GameUpdateAndRender);
-            SDL_LoadGameCode(&GameDLL, GameDLLPath, &GameUpdateAndRender);
+            UnloadGameCode(&GameDLL, &GameUpdateAndRender);
+            LoadGameCode(&GameDLL, GameDLLPath, &GameUpdateAndRender);
         }
         
         //===============GAME RENDER==================
