@@ -43,6 +43,46 @@ typedef union vertex_input_attribute_descriptions
     VkVertexInputAttributeDescription E[2];
 } vertex_input_attribute_descriptions;
 
+typedef union descriptor_set_layouts
+{
+    struct
+    {
+        VkDescriptorSetLayout Render;
+        VkDescriptorSetLayout Sample;
+    };
+    VkDescriptorSetLayout E[2];
+};
+
+typedef union descriptor_pool_sizes
+{
+    struct
+    {
+        VkDescriptorPoolSize Uniform;
+        VkDescriptorPoolSize CombinedImageSampler;
+    };
+    VkDescriptorPoolSize E[2];
+};
+
+typedef union descriptor_sets
+{
+    struct
+    {
+        VkDescriptorSet Render;
+        VkDescriptorSet Sample;
+    };
+    VkDescriptorSet E[2];
+};
+
+typedef union write_descriptor_sets
+{
+    struct
+    {
+        VkWriteDescriptorSet Render;
+        VkWriteDescriptorSet Sample;
+    };
+    VkDescriptorSet E[2];
+};
+
 int main(int argc, char *argv[])
 {
     
@@ -274,11 +314,13 @@ int main(int argc, char *argv[])
     VkDeviceSize VertexBufferOffset;
     
     //===============DESCRIPTOR SET===================
-    VkDescriptorPoolSize DescriptorPoolSize;
+    descriptor_pool_sizes DescriptorPoolSizes;
     VkDescriptorPoolCreateInfo DescriptorPoolCreateInfo;
     VkDescriptorPool DescriptorPool;
     VkDescriptorSetAllocateInfo DescriptorSetAllocateInfo;
-    VkDescriptorSet DescriptorSet;
+    descriptor_sets DescriptorSets;
+    write_descriptor_sets WriteDescriptorSets;
+    
     VkDescriptorBufferInfo DescriptorBufferInfo;
     VkWriteDescriptorSet WriteDescriptorSet;
     
@@ -2107,77 +2149,58 @@ int main(int argc, char *argv[])
     //=========================DESCRIPTOR SET=================================
     //========================================================================
     //========================================================================
-    DescriptorPoolSize_Uniform = (VkDescriptorPoolSize)
+    descriptor_pool_sizes DescriptorPoolSizes;
+    descriptor_sets DescriptorSets;
+    
+    //=================POOL SIZES=====================
+    DescriptorPoolSizes.Uniform = (VkDescriptorPoolSize)
     {
         .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
         .descriptorCount = 1,
-    };
+    }; 
     
-    DescriptorPoolSize_CombinedImageSampler = (VkDescriptorPoolSize)
+    DescriptorPoolSizes.CombinedImageSampler = (VkDescriptorPoolSize)
     {
         .type =  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .descriptorCount = 1,
     };
     
-    DescriptorPoolCreateInfo_Uniform = (VkDescriptorPoolCreateInfo)
+    //================POOL CREATION===================
+    DescriptorPoolCreateInfo = (VkDescriptorPoolCreateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .pNext = NULL,
         .flags = 0,
-        .maxSets = 1,
-        .poolSizeCount = 1,
-        .pPoolSizes = &DescriptorPoolSize_Uniform,
+        .maxSets = 2,
+        .poolSizeCount = 2,
+        .pPoolSizes = DescriptorPoolSizes.E,
     };
     
-    DescriptorPoolCreateInfo_CombinedImageSampler = (VkDescriptorPoolCreateInfo)
-    {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .pNext = NULL,
-        .flags = 0,
-        .maxSets = 1,
-        .poolSizeCount = 1,
-        .pPoolSizes = &DescriptorPoolSize_CombinedImageSampler,
-    };
-    
-    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo_Uniform, NULL, &DescriptorPool_Uniform);
+    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo, NULL, &DescriptorPool);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create descriptor pool: %d", Result);
         return SDL_APP_FAILURE;
     }
     
-    Result = vkCreateDescriptorPool(LogicalDevice, &DescriptorPoolCreateInfo_CombinedImageSampler, NULL, &DescriptorPool_CombinedImageSampler);
-    if(Result != VK_SUCCESS)
-    {
-        SDL_Log("Failed to create descriptor pool: %d", Result);
-        return SDL_APP_FAILURE;
-    }
-    
-    DescriptorSetAllocateInfo_Uniform = (VkDescriptorSetAllocateInfo)
-    {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .pNext = NULL,
-        .descriptorPool = DescriptorPool_Uniform,
-        .descriptorSetCount = 1,
-        .pSetLayouts = &DescriptorSetLayout_Render,
-    };
-    
-    DescriptorSetAllocateInfo_CombinedImageSampler = (VkDescriptorSetAllocateInfo)
+    //================SET ALLOCATION==================
+    DescriptorSetAllocateInfo = (VkDescriptorSetAllocateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .pNext = NULL,
         .descriptorPool = DescriptorPool,
-        .descriptorSetCount = 1,
-        .pSetLayouts = &DescriptorSetLayout,
+        .descriptorSetCount = 2,
+        .pSetLayouts = DescriptorSetLayouts.E,
     };
     
-    Result = vkAllocateDescriptorSets(LogicalDevice, &DescriptorSetAllocateInfo, &DescriptorSet);
+    Result = vkAllocateDescriptorSets(LogicalDevice, &DescriptorSetAllocateInfo, DescriptorSets.E);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to allocate descriptor sets: %d", Result);
         return SDL_APP_FAILURE;
     }
     
+    //================WRITE SETS======================
     DescriptorBufferInfo = (VkDescriptorBufferInfo)
     {
         .buffer = UniformBuffer,
@@ -2199,6 +2222,8 @@ int main(int argc, char *argv[])
         .pTexelBufferView = NULL,
     };
     
+    
+    
     vkUpdateDescriptorSets(LogicalDevice, 1, &WriteDescriptorSet, 0, NULL);
     
     
@@ -2213,7 +2238,6 @@ int main(int argc, char *argv[])
     //=========================SYNCHRONIZATION================================
     //========================================================================
     //========================================================================
-    
     SemaphoreCreateInfo = (VkSemaphoreCreateInfo)
     {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
