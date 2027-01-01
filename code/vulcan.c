@@ -77,8 +77,8 @@ typedef union write_descriptor_sets
 {
     struct
     {
-        VkWriteDescriptorSet Render;
-        VkWriteDescriptorSet Sample;
+        VkWriteDescriptorSet Render_0;
+        VkWriteDescriptorSet Sample_0;
     };
     VkDescriptorSet E[2];
 };
@@ -390,7 +390,7 @@ int main(int argc, char *argv[])
     if(Memory.PermanentStorage == MAP_FAILED)
     {
         SDL_Log("Memory allocate failed");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     Eternal = (arena) 
@@ -432,7 +432,7 @@ int main(int argc, char *argv[])
     if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {
         SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
 #define WINDOW_WIDTH 960
@@ -474,7 +474,7 @@ int main(int argc, char *argv[])
     if(!InstanceExtensions_SDL)
     {
         SDL_Log("Failed to get Vulkan Extensions for SDL: %s", SDL_GetError());
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -514,7 +514,7 @@ int main(int argc, char *argv[])
     if(!ExtraInstanceExtensionsAreAvailable)
     {
         SDL_Log("Extra Extensions not available");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     //========VERIFY VALIDATION LAYERS AVAILABLE======
@@ -550,7 +550,7 @@ int main(int argc, char *argv[])
     if(!RequiredValidationLayersAreAvailable)
     {
         SDL_Log("Validation Layers not available");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     //========COMBINE SDL & EXTRA EXTENSIONS==========
@@ -628,7 +628,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("vkCreateInstance failed: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -654,14 +654,14 @@ int main(int argc, char *argv[])
     if(!CreateDebugUtilsMessenger)
     {
         SDL_Log("Loading CreateDebugUtilsMessengerEXT function failed");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     Result = CreateDebugUtilsMessenger(VulkanInstance, &DebugUtilsMessengerCreateInfo, NULL, &DebugUtilsMessenger);
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Creating debug messenger failed: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     };
     
 #endif
@@ -718,7 +718,7 @@ int main(int argc, char *argv[])
     if(AvailablePhysicalDevicesCount == 0)
     {
         SDL_Log("Failed to find GPUs with Vulkan support!");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     AvailablePhysicalDevices = PushArray(&Transient, VkPhysicalDevice, AvailablePhysicalDevicesCount);
@@ -837,7 +837,7 @@ int main(int argc, char *argv[])
     if(PhysicalDevice == VK_NULL_HANDLE)
     {
         SDL_Log("Failed to find suitable GPU among available options!");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -940,7 +940,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Logical device creation failed");
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -1064,7 +1064,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Swapchain creation failed: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -1129,7 +1129,7 @@ int main(int argc, char *argv[])
         if(Result != VK_SUCCESS)
         {
             SDL_Log("Failed to create image view: %d", Result);
-            return 1;
+            return SDL_APP_FAILURE;
         }
     }
     
@@ -1155,7 +1155,7 @@ int main(int argc, char *argv[])
         if(Result != VK_SUCCESS)
         {
             SDL_Log("Failed to create framebuffer: %d", Result);
-            return 1;
+            return SDL_APP_FAILURE;
         }
     }
     
@@ -1461,7 +1461,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create render pass: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -1493,7 +1493,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create graphics pipeline: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     vkDestroyShaderModule(LogicalDevice, VertexShaderModule, NULL);
@@ -1750,7 +1750,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create render pass: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     PipelineCreateInfo = (VkGraphicsPipelineCreateInfo)
@@ -1780,7 +1780,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create graphics pipeline: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     vkDestroyShaderModule(LogicalDevice, VertexShaderModule, NULL);
@@ -1811,7 +1811,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create command pool: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     //===============COMMAND BUFFER===================
@@ -1828,7 +1828,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to allocate command buffer: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     CommandBufferBeginInfo = (VkCommandBufferBeginInfo)
@@ -2144,6 +2144,80 @@ int main(int argc, char *argv[])
     
     VertexBufferOffset = 0;
     
+    //=================IMAGE VIEW &=====================
+    //=================FRAMEBUFFER &=====================
+    
+    ImageViewCreateInfo = (VkImageViewCreateInfo) 
+    {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .image = FixedResolutionImage,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = SwapchainImageFormat.format,
+        .components = Components,
+        .subresourceRange = SubresourceRange,
+    };
+    
+    Result = vkCreateImageView(LogicalDevice, &ImageViewCreateInfo, NULL, &FixedResolutionImageView);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create image view: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    FramebufferCreateInfo = (VkFramebufferCreateInfo)
+    {
+        .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .renderPass = RenderPass_Render,
+        .attachmentCount = 1,
+        .pAttachments = &FixedResolutionImageView,
+        .width = 1920,
+        .height = 1080,
+        .layers = 1,
+    };
+    
+    Result = vkCreateFramebuffer(LogicalDevice, &FramebufferCreateInfo, NULL, &FixedResolutionImageFramebuffer);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create framebuffer: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    VkSamplerCreateInfo SamplerCreateInfo = 
+    {
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .magFilter = VK_FILTER_LINEAR,
+        .minFilter = VK_FILTER_LINEAR,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .mipLodBias = 0.0f,
+        .anisotropyEnable = VK_FALSE,
+        .maxAnisotropy = 0.0f,
+        .compareEnable = VK_FALSE,
+        .compareOp = VK_COMPARE_OP_ALWAYS,
+        .minLod = 0.0f,
+        .maxLod = 0.0f,
+        .borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
+        .unnormalizedCoordinates = VK_FALSE,
+    };
+    
+    Result = vkCreateSampler(LogicalDevice, &SamplerCreateInfo, NULL, &FixedResolutionImageSampler);
+    if(Result != VK_SUCCESS)
+    {
+        SDL_Log("Failed to create fixed resolution image sampler: %d", Result);
+        return SDL_APP_FAILURE;
+    }
+    
+    
+    
+    
     //========================================================================
     //========================================================================
     //=========================DESCRIPTOR SET=================================
@@ -2208,11 +2282,11 @@ int main(int argc, char *argv[])
         .range = sizeof(transforms),
     };
     
-    WriteDescriptorSet = (VkWriteDescriptorSet)
+    WriteDescriptorSets.Render_0 = (VkWriteDescriptorSet)
     {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .pNext = NULL,
-        .dstSet = DescriptorSet,
+        .dstSet = DescriptorSet_Render,
         .dstBinding = 0,
         .dstArrayElement = 0,
         .descriptorCount = 1,
@@ -2222,9 +2296,30 @@ int main(int argc, char *argv[])
         .pTexelBufferView = NULL,
     };
     
+    DescriptorImageInfo = (VkDescriptorImageInfo)
+    {
+        .sampler = FixedResolutionImageSampler,
+        .imageView = FixedResolutionImageView,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+    
+    WriteDescriptorSets.Sample_0 = (VkWriteDescriptorSet)
+    {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = NULL,
+        .dstSet = DescriptorSet_Sample,
+        .dstBinding = 0,
+        .dstArrayElement = 0,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .pImageInfo = &DescriptorImageInfo,
+        .pBufferInfo = NULL,
+        .pTexelBufferView = NULL,
+    };
     
     
-    vkUpdateDescriptorSets(LogicalDevice, 1, &WriteDescriptorSet, 0, NULL);
+    
+    vkUpdateDescriptorSets(LogicalDevice, 1, WriteDescriptorSets.E, 0, NULL);
     
     
     
@@ -2257,7 +2352,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create swapchain image available semaphore: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     // NOTE: one rendering finished semaphore per swapchain image. Not strictly necessary given my frame timing, but it satisfies the vulkan spec and validation layers
@@ -2267,7 +2362,7 @@ int main(int argc, char *argv[])
         if(Result != VK_SUCCESS)
         {
             SDL_Log("Failed to create rendering finished semaphore: %d", Result);
-            return 1;
+            return SDL_APP_FAILURE;
         }
     }
     
@@ -2276,7 +2371,7 @@ int main(int argc, char *argv[])
     if(Result != VK_SUCCESS)
     {
         SDL_Log("Failed to create frame in flight fence: %d", Result);
-        return 1;
+        return SDL_APP_FAILURE;
     }
     
     
@@ -2353,7 +2448,7 @@ int main(int argc, char *argv[])
         if(!GameUpdateAndRender)
         {
             SDL_Log("Failed to load game update and render");
-            return 1;
+            return SDL_APP_FAILURE;
         }
         
         GameUpdateAndRender(&Eternal, &Memory, GameInput, GameState);
@@ -2369,7 +2464,7 @@ int main(int argc, char *argv[])
         if(Result != VK_SUCCESS)
         {
             SDL_Log("Failed to begin recording command buffer: %d", Result);
-            return 1;
+            return SDL_APP_FAILURE;
         }
         
         RenderPassBeginInfo = (VkRenderPassBeginInfo)
@@ -2399,7 +2494,7 @@ int main(int argc, char *argv[])
         if(Result != VK_SUCCESS)
         {
             SDL_Log("Failed to record command buffer: %d", Result);
-            return 1;
+            return SDL_APP_FAILURE;
         }
         
         SubmitInfo = (VkSubmitInfo)
