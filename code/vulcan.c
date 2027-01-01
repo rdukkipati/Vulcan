@@ -2226,6 +2226,7 @@ int main(int argc, char *argv[])
     descriptor_pool_sizes DescriptorPoolSizes;
     descriptor_sets DescriptorSets;
     
+    
     //=================POOL SIZES=====================
     DescriptorPoolSizes.Uniform = (VkDescriptorPoolSize)
     {
@@ -2467,6 +2468,7 @@ int main(int argc, char *argv[])
             return SDL_APP_FAILURE;
         }
         
+        //==============RENDER PIPELINE===============
         RenderPassBeginInfo = (VkRenderPassBeginInfo)
         {
             .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
@@ -2480,6 +2482,8 @@ int main(int argc, char *argv[])
         
         vkCmdBeginRenderPass(CommandBuffer, &RenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
         
+        
+        
         vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, GraphicsPipeline);
         
         vkCmdBindVertexBuffers(CommandBuffer, 0, 1, &VertexAndIndexBuffer, &VertexBufferOffset);
@@ -2489,6 +2493,8 @@ int main(int argc, char *argv[])
         vkCmdDrawIndexed(CommandBuffer, ArrayCount(Indices), 1, 0, 0, 0);
         
         vkCmdEndRenderPass(CommandBuffer);
+        
+        //==============SAMPLE PIPELINE===============
         
         Result = vkEndCommandBuffer(CommandBuffer);
         if(Result != VK_SUCCESS)
